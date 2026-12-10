@@ -1,0 +1,79 @@
+Asistente de Curso UTZAC — Llama + RAG
+Resumen del proyecto para revisión con el sensei del curso de IA con Llama (Meta) — Dr. Luis Miguel
+Zapata Alvarado, UTZAC
+Objetivo
+Construir un asistente que responda preguntas de alumnos usando el temario del curso, cubriendo el
+pipeline completo: preparación de datos → fine-tuning (LoRA) → evaluación → despliegue vía API →
+testing end-to-end → documentación.
+Etapas completadas
+1. Preparación de datos y fine-tuning (Google Colab)
+Estado: Completado
+ Se preparó un dataset de 21 pares pregunta-respuesta basados en el reglamento y metodología del
+curso (evaluación, asistencias, trabajo en equipo, uso de IA, emprendimiento, etc.).
+ Se realizó fine-tuning con LoRA (Low-Rank Adaptation) sobre meta-llama/Llama-3.1-8B-Instruct,
+usando cuantización 4-bit (QLoRA) en una GPU T4 gratuita de Colab.
+ Para el entrenamiento se usó la copia sin restricción de acceso
+NousResearch/Meta-Llama-3.1-8B-Instruct (mismos pesos que el modelo oficial de Meta), ya que el
+repositorio oficial requería un proceso de aprobación de acceso.
+ El adaptador LoRA entrenado se publicó en el Hugging Face Hub del profesor como evidencia de esta
+etapa.
+2. RAG — búsqueda semántica sobre el temario
+Estado: Completado
+ Los documentos del curso (varios archivos .txt, uno por materia/reglamento) se dividen en fragmentos y
+se indexan para recuperar el más relevante ante cada pregunta.
+ Se implementó con TF-IDF + similitud coseno (scikit-learn) en vez de embeddings neuronales
+(sentence-transformers), porque esa librería requiere cargar PyTorch en memoria, excediendo el límite
+de 512 MB del hosting gratuito usado.
+3. Endpoint de API (FastAPI)
+Estado: Completado
+ Expone POST /ask (recibe una pregunta, ejecuta la búsqueda RAG, genera la respuesta con Llama y la
+devuelve en formato JSON estándar) y GET /health.
+ Maneja explícitamente el caso de "documento no encontrado": responde con un mensaje claro en vez de
+inventar información o fallar en silencio.
+4. Despliegue (URL pública)
+Estado: Completado
+ Código alojado en un repositorio público de GitHub.
+
+ Desplegado como contenedor Docker en Render (plan gratuito).
+ URL pública activa: https://asistente-utzac.onrender.com (el plan gratis "duerme" el servicio tras 15
+min sin uso; la primera petición después de eso puede tardar 30-50 segundos).
+5. Testing end-to-end
+Estado: Script listo, pendiente de correr contra el modelo generativo funcionando
+ 15 casos de prueba: preguntas con respuesta esperada en el temario, preguntas reformuladas
+(sinónimos), temas fuera de los documentos cargados (para verificar que no alucina), y entradas "raras"
+(errores ortográficos, preguntas ambiguas, saludos, texto muy largo).
+El obstáculo actual — donde se pide orientación del sensei
+Todo el pipeline funciona correctamente (RAG, endpoint, despliegue). El único punto pendiente es qué
+proveedor usar para ejecutar la generación de texto con Llama en producción de forma gratuita, ya
+que se intentaron dos opciones y ambas presentaron restricciones de acceso no documentadas de
+antemano:
+Opción 1 — Groq
+ Se verificó contra el endpoint oficial de modelos (GET /openai/v1/models) que en una cuenta gratuita
+nueva, ningún modelo Llama de conversación general está disponible.
+ Los modelos Llama de propósito general (llama-3.1-8b-instant, llama-3.3-70b-versatile, Llama 4 Scout,
+Llama 4 Maverick) están restringidos a cuentas Enterprise.
+ Los únicos modelos "Llama" visibles en la cuenta son de la familia Prompt Guard (clasificadores de
+seguridad, no generan texto de conversación).
+Opción 2 — Hugging Face Inference Providers (en curso)
+ Se generó un token de acceso y se configuró el sistema para probar automáticamente varios modelos
+Llama (8B, 3B, 1B) al arrancar.
+ Error obtenido: "403 Forbidden — This authentication method does not have sufficient permissions to call
+Inference Providers".
+ Se identificó que el token debe ser de tipo "Fine-grained" con el permiso específico "Make calls to
+Inference Providers" activado — se está regenerando el token con este permiso.
+Pregunta concreta para el sensei
+¿Qué proveedor de inferencia recomienda el curso para llamar a Llama en producción de forma gratuita? Si
+Groq y Hugging Face Inference presentan restricciones de acceso similares para cuentas nuevas, ¿el curso
+tiene una recomendación específica (por ejemplo, Together AI, Replicate, un servidor propio con Ollama, u
+otro proveedor)?
+Resumen técnico rápido
+Componente Tecnología
+Modelo base meta-llama/Llama-3.1-8B-Instruct
+
+Fine-tuning LoRA (PEFT) + QLoRA 4-bit, en Google Colab (GPU T4)
+RAG TF-IDF + similitud coseno (scikit-learn)
+API FastAPI (Python)
+Hospedaje del código GitHub (repositorio público)
+Despliegue Render (Docker, plan gratuito)
+Proveedor de inferencia En definición (ver sección anterior)
+Documento generado el 21 de septiembre de 2026 como apoyo para la sesión de asesoría con el sensei del curso.
