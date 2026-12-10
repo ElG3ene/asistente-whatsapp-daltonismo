@@ -1,0 +1,1002 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Notebook de un asistente de WhatsApp que ayuda a personas daltónicas a combinar ropa."><title>Asistente de WhatsApp para daltonismo</title>
+<style>
+:root{--bg:#f6f5f1;--paper:#fff;--ink:#192a24;--muted:#5f6e68;--green:#087f5b;--line:#e4e8e2;--mint:#e9f7f1}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}a{color:var(--green)}.hero{padding:68px 22px 52px;background:#123d32;color:#fff}.wrap{max-width:1040px;margin:auto}.eyebrow{text-transform:uppercase;letter-spacing:.13em;font-size:.76rem;color:#9ee0c2;font-weight:700}h1{font-size:clamp(2rem,5vw,3.6rem);line-height:1.08;max-width:850px;margin:.6rem 0 1rem}.hero p{max-width:780px;color:#e0eee8;font-size:1.1rem}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}.btn{display:inline-block;border-radius:8px;padding:11px 17px;text-decoration:none;font-weight:700;background:#a9f1cf;color:#123d32}.btn.secondary{background:transparent;color:#fff;border:1px solid #8db9a7}main{max-width:1040px;margin:28px auto;padding:0 20px;display:grid;grid-template-columns:230px 1fr;gap:28px}aside,article{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:22px}aside{position:sticky;top:18px;align-self:start}aside h2{font-size:1rem;margin-top:0}aside nav{display:grid;gap:7px;font-size:.9rem}aside a{text-decoration:none}.notice{background:var(--mint);border-left:4px solid var(--green);padding:14px 16px;border-radius:6px;margin-bottom:20px}.md-section{margin:24px 0}.md-section h2,.md-section h3,.md-section h4{line-height:1.25;color:#163e31}.md-section h2{border-top:1px solid var(--line);padding-top:24px}.md-section li{padding-left:3px}blockquote{margin:14px 0;padding:10px 14px;background:#fbf6e7;border-left:4px solid #e8bd55}.code-cell{margin:10px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.code-cell summary{cursor:pointer;padding:10px 14px;background:#f4f7f5;color:var(--green);font-weight:650}pre{margin:0;padding:16px;overflow:auto;background:#172521;color:#e7f3ed;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;max-height:520px}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;background:#f1f4f2;padding:.1em .3em;border-radius:4px}pre code{background:none;padding:0}footer{text-align:center;color:var(--muted);padding:26px 20px 42px;font-size:.9rem}@media(max-width:760px){main{display:block}aside{position:static;margin-bottom:18px}}
+</style></head><body>
+<header class="hero"><div class="wrap"><div class="eyebrow">Notebook interactivo · Python + Colab</div><h1>Asistente de WhatsApp para personas daltónicas</h1><p>Una guía de implementación para identificar colores de prendas, proponer combinaciones accesibles y organizar un guardarropa mediante WhatsApp.</p><div class="actions"><a class="btn" href="Asistente_WhatsApp_Daltonismo_Combina_Ropa.ipynb" download>Descargar notebook</a><a class="btn secondary" href="https://colab.research.google.com/" target="_blank" rel="noopener">Abrir Google Colab</a></div></div></header>
+<main><aside><h2>Contenido</h2><nav><a href="#seccion-1">ASISTENTE DE WHATSAPP PARA DALTÓNICOS: COMBINA TU ROPA</a><a href="#seccion-2">LÓGICA DE NEGOCIO Y MODELO</a><a href="#seccion-3">CONFIGURACIÓN DEL ENTORNO</a><a href="#seccion-4">CONSTRUCCIÓN DE LA LÓGICA DEL ASISTENTE</a><a href="#seccion-5">DESPLIEGUE DEL SERVIDOR</a><a href="#seccion-6">DEFINIR LOS ENDPOINTS DEL WEBHOOK</a><a href="#seccion-7">EXPONER EL SERVIDOR CON NGROK</a><a href="#seccion-8">PROBAR EL FLUJO COMPLETO</a><a href="#seccion-9">DIAGNÓSTICO Y REINICIO</a></nav></aside><article><div class="notice"><strong>Nota:</strong> esta página presenta el notebook y su código. El bot en vivo requiere configurar Colab, Ollama, credenciales de Meta/WhatsApp y un endpoint público. Las reglas de color son orientativas, no un diagnóstico médico.</div><section class="md-section" id="seccion-1"><h2>ASISTENTE DE WHATSAPP PARA DALTÓNICOS: COMBINA TU ROPA</h2></section>
+<section class="md-section"><p>Adaptación del Hands-On <strong><em>Integración entre Llama y WhatsApp</strong></em>: un asistente que ayuda a personas con <strong>daltonismo</strong> a combinar su ropa. La persona le manda por WhatsApp una <strong>foto de una prenda</strong> (o de varias) y el asistente le responde, <strong>con palabras</strong>, de qué color es, con qué colores combina, cuáles debe evitar juntar y para qué <strong>ocasiones</strong> sirve el outfit.</p>
+<p><strong>Cómo funciona:</strong></p>
+<ol>
+<li><strong>Visión:</strong> un modelo con visión (<code>gemma3:4b</code> en Ollama) identifica el tipo de prenda, su color y si tiene dibujo.</li>
+<li><strong>Verificación del color:</strong> el color se contrasta con un conteo real de píxeles de la foto. Si no coinciden, el bot avisa que no está 100% seguro (una persona daltónica no puede comprobarlo a simple vista).</li>
+<li><strong>Reglas de daltonismo:</strong> pares de colores que se confunden (rojo-verde, verde-café, rosa-gris, etc.) y pares con poco contraste de luz (negro con azul marino).</li>
+<li><strong>Guardarropa:</strong> el bot recuerda las prendas de cada número y arma outfits con lo que la persona <strong>ya tiene</strong>.</li>
+<li><strong>Function calling:</strong> para preguntas de texto, Llama usa herramientas reales (<code>sugerir_combinaciones</code>, <code>armar_outfits</code>, <code>ver_guardarropa</code>) en vez de inventar.</li>
+<blockquote><strong>Nota:</strong> las reglas de color son una guía práctica, no un diagnóstico médico.</blockquote>
+</ol></section>
+<section class="md-section" id="seccion-2"><h3>LÓGICA DE NEGOCIO Y MODELO</h3></section>
+<section class="md-section" id="seccion-3"><h4>CONFIGURACIÓN DEL ENTORNO</h4></section>
+<section class="md-section"><h5>COLAB SECRETS</h5>
+<p>Para no exponer tu API key directamente en el código, Colab ofrece un panel de Secrets (ícono de llave en la barra lateral izquierda) donde puedes guardarla de forma segura, añadiendo un nombre asociado a la API key para guardarla dentro de una variable y usarla dentro del notebook.</p></section>
+<details class="code-cell"><summary>Ver código · celda 6</summary><pre><code># Leer credenciales desde Colab Secrets
+
+from google.colab import userdata
+
+VERIFY_TOKEN = &quot;mi_token&quot;
+WHATSAPP_TOKEN = userdata.get(&#x27;WHATSAPP_ACCESS_TOKEN&#x27;)
+PHONE_ID = userdata.get(&#x27;PHONE_NUMBER_ID&#x27;)
+WABA_ID = userdata.get(&#x27;WABA_TOKEN_ID&#x27;)
+
+print(&quot;Credenciales cargadas correctamente.&quot;)</code></pre></details>
+<section class="md-section"><h5>INSTALAR Y ARRANCAR OLLAMA EN COLAB</h5>
+<p>Este módulo corre en Colab, así que Ollama no viene preinstalado en la máquina virtual: se instala y se arranca en segundo plano al inicio de cada sesión.</p></section>
+<details class="code-cell"><summary>Ver código · celda 8</summary><pre><code># Instalar Ollama (requiere zstd, que Colab no trae por defecto)
+
+!apt-get update -qq
+!apt-get install -y zstd
+!curl -fsSL https://ollama.com/install.sh | sh</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 9</summary><pre><code># Iniciar el servidor de Ollama en segundo plano
+
+import subprocess
+import time
+
+proceso_ollama = subprocess.Popen([&quot;ollama&quot;, &quot;serve&quot;])
+time.sleep(5)  # dar tiempo a que el servidor levante
+
+!pip install ollama --quiet
+import ollama
+
+!ollama pull llama3.1:8b      # texto y function calling
+!ollama pull gemma3:4b         # vision: lee las fotos de ropa
+print(&quot;Ollama listo.&quot;)</code></pre></details>
+<section class="md-section"><h5>INSTALAR Y LEVANTAR LLAMA STACK</h5></section>
+<details class="code-cell"><summary>Ver código · celda 11</summary><pre><code># Instalar dependencias
+
+!pip install &quot;llama-stack[starter]&quot; llama-stack-client --quiet
+!pip install &quot;mcp&lt;2.0&quot; --quiet</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 12</summary><pre><code># Instalar Llama Stack (servidor + cliente) y levantarlo con Ollama registrado
+
+import subprocess
+import time
+import os
+import yaml
+import llama_stack
+
+os.environ[&quot;OLLAMA_URL&quot;] = &quot;http://localhost:11434/v1&quot;
+
+config_path = os.path.join(os.path.dirname(llama_stack.__file__), &quot;distributions&quot;, &quot;starter&quot;, &quot;config.yaml&quot;)
+with open(config_path) as f:
+    config = yaml.safe_load(f)
+
+config[&quot;registered_resources&quot;][&quot;models&quot;].append({
+    &quot;model_id&quot;: &quot;llama3.1:8b&quot;,
+    &quot;provider_id&quot;: &quot;ollama&quot;,
+    &quot;provider_model_id&quot;: &quot;llama3.1:8b&quot;,
+    &quot;model_type&quot;: &quot;llm&quot;,
+})
+
+mi_config_path = &quot;/content/mi_config_llama_stack.yaml&quot;
+with open(mi_config_path, &quot;w&quot;) as f:
+    yaml.dump(config, f, default_flow_style=False, sort_keys=False)
+
+proceso_llama_stack = subprocess.Popen(
+    [&quot;llama&quot;, &quot;stack&quot;, &quot;run&quot;, mi_config_path, &quot;--port&quot;, &quot;8321&quot;],
+    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+)
+time.sleep(20)  # tarda mas en levantar que Ollama
+
+print(&quot;Proceso vivo:&quot;, proceso_llama_stack.poll() is None)
+if proceso_llama_stack.poll() is not None:
+    print(&quot;--- Salida del proceso ---&quot;)
+    print(proceso_llama_stack.stdout.read())
+else:
+    from llama_stack_client import LlamaStackClient
+    client = LlamaStackClient(base_url=&quot;http://localhost:8321&quot;, timeout=300)
+    print(&quot;Llama Stack listo.&quot;)</code></pre></details>
+<section class="md-section" id="seccion-4"><h4>CONSTRUCCIÓN DE LA LÓGICA DEL ASISTENTE</h4></section>
+<details class="code-cell"><summary>Ver código · celda 14</summary><pre><code># Configurar el servidor del webhook
+
+from fastapi import FastAPI, Request, BackgroundTasks
+import requests
+import json
+
+app = FastAPI()
+
+mensajes_recibidos = []
+ids_procesados = set()</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 15</summary><pre><code># Definir función de normalización de número
+
+def normalizar_numero_mx(numero):
+    if numero.startswith(&quot;521&quot;) and len(numero) == 13:
+        return &quot;52&quot; + numero[3:]
+    return numero</code></pre></details>
+<section class="md-section"><h5>CONSTRUIR LA MEMORIA DE CONVERSACIÓN</h5>
+<p>Se define una estructura en memoria que asocia cada número de teléfono con su <code>conversation_id</code> de <strong>Llama Stack</strong> — sin esto, Llama trataría cada mensaje como si fuera el primero de la conversación.</p></section>
+<details class="code-cell"><summary>Ver código · celda 17</summary><pre><code># Una conversacion de Llama Stack por numero de telefono
+
+conversaciones_por_numero = {}
+
+def obtener_conversacion(numero):
+    if numero not in conversaciones_por_numero:
+        conversacion = client.conversations.create()
+        conversaciones_por_numero[numero] = conversacion.id
+    return conversaciones_por_numero[numero]
+
+# Ropa guardada por numero (la llena cada foto) y tipo de daltonismo de cada persona
+guardarropa_por_numero = {}   # { numero: [prenda, prenda, ...] }
+perfil_por_numero = {}        # { numero: &quot;rojo-verde&quot; | &quot;azul-amarillo&quot; }  (por defecto rojo-verde)</code></pre></details>
+<section class="md-section"><h5>DEFINIR LA PALETA Y EL ANÁLISIS DE COLOR</h5>
+<p>Se define una paleta de 17 colores con nombre. Cada píxel de la zona central de la foto se asigna al color más parecido (en el espacio CIELAB, que mide diferencias como las percibe el ojo). Esto sirve para <strong>verificar</strong> lo que dice el modelo de visión.</p></section>
+<details class="code-cell"><summary>Ver código · celda 19</summary><pre><code># Paleta de colores base y analisis de color por pixeles
+# Idea clave: para una persona daltonica NO basta con &quot;ver&quot; el color, hay que nombrarlo con palabras.
+# Por eso el color se verifica por dos caminos: el modelo de vision y un conteo real de pixeles.
+
+import io
+import numpy as np
+from PIL import Image
+
+PALETA = {
+    &quot;negro&quot;: (25, 25, 25),
+    &quot;blanco&quot;: (245, 245, 245),
+    &quot;gris&quot;: (128, 128, 128),
+    &quot;beige&quot;: (222, 205, 170),
+    &quot;café&quot;: (110, 70, 40),
+    &quot;azul marino&quot;: (25, 35, 90),
+    &quot;azul&quot;: (40, 90, 200),
+    &quot;azul claro&quot;: (140, 190, 235),
+    &quot;turquesa&quot;: (30, 170, 170),
+    &quot;verde&quot;: (40, 150, 70),
+    &quot;verde oliva&quot;: (110, 115, 50),
+    &quot;amarillo&quot;: (245, 210, 50),
+    &quot;naranja&quot;: (240, 130, 30),
+    &quot;rojo&quot;: (200, 30, 40),
+    &quot;vino&quot;: (110, 20, 40),
+    &quot;rosa&quot;: (240, 150, 180),
+    &quot;morado&quot;: (110, 50, 150),
+}
+NOMBRES_COLORES = list(PALETA.keys())
+
+def rgb_a_lab(rgb):
+    # Convierte RGB (0-255) a CIELAB; sirve para medir &quot;parecido&quot; de colores como lo percibe el ojo
+    rgb = np.asarray(rgb, dtype=np.float64) / 255.0
+    lineal = np.where(rgb &gt; 0.04045, ((rgb + 0.055) / 1.055) ** 2.4, rgb / 12.92)
+    m = np.array([[0.4124564, 0.3575761, 0.1804375],
+                  [0.2126729, 0.7151522, 0.0721750],
+                  [0.0193339, 0.1191920, 0.9503041]])
+    xyz = (lineal @ m.T) / np.array([0.95047, 1.0, 1.08883])
+    f = np.where(xyz &gt; 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
+    L = 116 * f[..., 1] - 16
+    a = 500 * (f[..., 0] - f[..., 1])
+    b = 200 * (f[..., 1] - f[..., 2])
+    return np.stack([L, a, b], axis=-1)
+
+PALETA_LAB = rgb_a_lab(np.array(list(PALETA.values())))
+
+def luminosidad(color):
+    return float(PALETA_LAB[NOMBRES_COLORES.index(color)][0])
+
+def colores_por_pixeles(imagen_bytes, top=3):
+    # Devuelve [(color, porcentaje), ...] de la zona central de la foto
+    img = Image.open(io.BytesIO(imagen_bytes)).convert(&quot;RGB&quot;)
+    img.thumbnail((120, 120))
+    w, h = img.size
+    img = img.crop((int(w * 0.2), int(h * 0.2), int(w * 0.8), int(h * 0.8)))
+    pixeles = np.asarray(img).reshape(-1, 3)
+    lab = rgb_a_lab(pixeles)
+    distancias = np.linalg.norm(lab[:, None, :] - PALETA_LAB[None, :, :], axis=2)
+    indices = distancias.argmin(axis=1)
+    conteo = np.bincount(indices, minlength=len(NOMBRES_COLORES))
+    orden = conteo.argsort()[::-1][:top]
+    return [(NOMBRES_COLORES[i], round(100 * conteo[i] / conteo.sum())) for i in orden if conteo[i] &gt; 0]</code></pre></details>
+<section class="md-section"><h5>DEFINIR LAS REGLAS DE COMBINACIÓN PARA DALTONISMO</h5>
+<p>Tres criterios: (1) combinaciones que se ven bien, (2) pares de colores que se <strong>confunden</strong> según el tipo de daltonismo (protanopia/deuteranopia o tritanopia) y (3) pares con <strong>poco contraste de luminosidad</strong>, que se confunden sin importar el tipo.</p></section>
+<details class="code-cell"><summary>Ver código · celda 21</summary><pre><code># Reglas de combinacion de colores pensadas para daltonismo
+
+import unicodedata
+
+def quitar_acentos(texto):
+    return &#x27;&#x27;.join(c for c in unicodedata.normalize(&#x27;NFD&#x27;, texto) if unicodedata.category(c) != &#x27;Mn&#x27;)
+
+NEUTROS = {&quot;negro&quot;, &quot;blanco&quot;, &quot;gris&quot;, &quot;beige&quot;, &quot;azul marino&quot;}
+
+# Combinaciones que se ven bien y ademas se distinguen facilmente (contraste claro/oscuro)
+COMBINA = {
+    &quot;negro&quot;: [&quot;blanco&quot;, &quot;gris&quot;, &quot;beige&quot;, &quot;rojo&quot;, &quot;amarillo&quot;, &quot;azul claro&quot;, &quot;rosa&quot;],
+    &quot;blanco&quot;: [&quot;azul marino&quot;, &quot;negro&quot;, &quot;azul&quot;, &quot;rojo&quot;, &quot;verde&quot;, &quot;vino&quot;, &quot;café&quot;],
+    &quot;gris&quot;: [&quot;azul marino&quot;, &quot;blanco&quot;, &quot;amarillo&quot;, &quot;vino&quot;, &quot;azul claro&quot;, &quot;negro&quot;],
+    &quot;beige&quot;: [&quot;azul marino&quot;, &quot;café&quot;, &quot;blanco&quot;, &quot;verde oliva&quot;, &quot;vino&quot;],
+    &quot;azul marino&quot;: [&quot;blanco&quot;, &quot;beige&quot;, &quot;gris&quot;, &quot;rosa&quot;, &quot;amarillo&quot;, &quot;azul claro&quot;],
+    &quot;azul&quot;: [&quot;blanco&quot;, &quot;beige&quot;, &quot;gris&quot;, &quot;negro&quot;, &quot;amarillo&quot;],
+    &quot;azul claro&quot;: [&quot;azul marino&quot;, &quot;blanco&quot;, &quot;gris&quot;, &quot;café&quot;],
+    &quot;turquesa&quot;: [&quot;blanco&quot;, &quot;azul marino&quot;, &quot;beige&quot;, &quot;negro&quot;],
+    &quot;verde&quot;: [&quot;blanco&quot;, &quot;beige&quot;, &quot;negro&quot;, &quot;azul marino&quot;],
+    &quot;verde oliva&quot;: [&quot;beige&quot;, &quot;blanco&quot;, &quot;negro&quot;, &quot;azul marino&quot;],
+    &quot;amarillo&quot;: [&quot;azul marino&quot;, &quot;gris&quot;, &quot;negro&quot;, &quot;azul&quot;, &quot;morado&quot;],
+    &quot;naranja&quot;: [&quot;azul marino&quot;, &quot;blanco&quot;, &quot;beige&quot;],
+    &quot;rojo&quot;: [&quot;negro&quot;, &quot;blanco&quot;, &quot;gris&quot;, &quot;azul marino&quot;, &quot;beige&quot;],
+    &quot;vino&quot;: [&quot;gris&quot;, &quot;beige&quot;, &quot;blanco&quot;],
+    &quot;rosa&quot;: [&quot;azul marino&quot;, &quot;blanco&quot;, &quot;beige&quot;, &quot;negro&quot;],
+    &quot;morado&quot;: [&quot;blanco&quot;, &quot;gris&quot;, &quot;beige&quot;, &quot;amarillo&quot;, &quot;negro&quot;],
+    &quot;café&quot;: [&quot;beige&quot;, &quot;blanco&quot;, &quot;azul claro&quot;, &quot;azul marino&quot;],
+}
+
+def _pares(lista):
+    return {frozenset(p) for p in lista}
+
+# Pares que las personas con daltonismo suelen CONFUNDIR entre si
+CONFUSOS = {
+    # Protanopia / deuteranopia (los mas comunes): se confunden rojos, verdes, cafes, naranjas
+    &quot;rojo-verde&quot;: _pares([
+        (&quot;rojo&quot;, &quot;verde&quot;), (&quot;rojo&quot;, &quot;verde oliva&quot;), (&quot;rojo&quot;, &quot;café&quot;), (&quot;rojo&quot;, &quot;naranja&quot;),
+        (&quot;verde&quot;, &quot;café&quot;), (&quot;verde oliva&quot;, &quot;café&quot;), (&quot;verde&quot;, &quot;naranja&quot;), (&quot;verde oliva&quot;, &quot;naranja&quot;),
+        (&quot;verde&quot;, &quot;amarillo&quot;), (&quot;verde oliva&quot;, &quot;amarillo&quot;), (&quot;vino&quot;, &quot;café&quot;), (&quot;vino&quot;, &quot;verde oliva&quot;),
+        (&quot;vino&quot;, &quot;verde&quot;), (&quot;rosa&quot;, &quot;gris&quot;), (&quot;rosa&quot;, &quot;azul claro&quot;), (&quot;morado&quot;, &quot;azul&quot;),
+        (&quot;morado&quot;, &quot;azul marino&quot;), (&quot;turquesa&quot;, &quot;gris&quot;), (&quot;verde&quot;, &quot;gris&quot;), (&quot;café&quot;, &quot;gris&quot;),
+    ]),
+    # Tritanopia (rara): se confunden azules con verdes y amarillos con claros
+    &quot;azul-amarillo&quot;: _pares([
+        (&quot;azul&quot;, &quot;verde&quot;), (&quot;azul claro&quot;, &quot;verde&quot;), (&quot;azul&quot;, &quot;turquesa&quot;), (&quot;azul claro&quot;, &quot;turquesa&quot;),
+        (&quot;amarillo&quot;, &quot;blanco&quot;), (&quot;amarillo&quot;, &quot;rosa&quot;), (&quot;morado&quot;, &quot;rojo&quot;), (&quot;morado&quot;, &quot;vino&quot;),
+        (&quot;naranja&quot;, &quot;rosa&quot;), (&quot;verde&quot;, &quot;turquesa&quot;),
+    ]),
+}
+
+ALIAS_COLORES = {
+    &quot;celeste&quot;: &quot;azul claro&quot;, &quot;marron&quot;: &quot;café&quot;, &quot;cafe&quot;: &quot;café&quot;, &quot;chocolate&quot;: &quot;café&quot;,
+    &quot;crema&quot;: &quot;beige&quot;, &quot;caqui&quot;: &quot;beige&quot;, &quot;khaki&quot;: &quot;beige&quot;, &quot;arena&quot;: &quot;beige&quot;,
+    &quot;violeta&quot;: &quot;morado&quot;, &quot;lila&quot;: &quot;morado&quot;, &quot;purpura&quot;: &quot;morado&quot;,
+    &quot;fucsia&quot;: &quot;rosa&quot;, &quot;rosado&quot;: &quot;rosa&quot;, &quot;guinda&quot;: &quot;vino&quot;, &quot;borgona&quot;: &quot;vino&quot;,
+    &quot;burdeos&quot;: &quot;vino&quot;, &quot;granate&quot;: &quot;vino&quot;, &quot;mostaza&quot;: &quot;amarillo&quot;, &quot;dorado&quot;: &quot;amarillo&quot;,
+    &quot;azul rey&quot;: &quot;azul&quot;, &quot;azul oscuro&quot;: &quot;azul marino&quot;, &quot;marino&quot;: &quot;azul marino&quot;,
+    &quot;verde militar&quot;: &quot;verde oliva&quot;, &quot;olivo&quot;: &quot;verde oliva&quot;, &quot;aqua&quot;: &quot;turquesa&quot;,
+    &quot;naranjado&quot;: &quot;naranja&quot;, &quot;plateado&quot;: &quot;gris&quot;, &quot;hueso&quot;: &quot;blanco&quot;,
+}
+
+def normalizar_color(texto):
+    if not texto:
+        return None
+    t = quitar_acentos(str(texto).lower().strip())
+    claves = {quitar_acentos(n): n for n in PALETA}
+    claves.update({quitar_acentos(a): c for a, c in ALIAS_COLORES.items()})
+    if t in claves:
+        return claves[t]
+    for clave in sorted(claves, key=len, reverse=True):
+        if clave in t:
+            return claves[clave]
+    return None
+
+def evaluar_par(c1, c2, tipo=&quot;rojo-verde&quot;):
+    # Devuelve (nivel, motivo) con nivel en {&quot;bien&quot;, &quot;regular&quot;, &quot;evitar&quot;}
+    if c1 == c2:
+        return &quot;regular&quot;, &quot;es el mismo color; funciona mejor si le agregas una prenda neutra&quot;
+    if frozenset({c1, c2}) in CONFUSOS[tipo]:
+        return &quot;evitar&quot;, &quot;son colores que se pueden confundir entre sí&quot;
+    if abs(luminosidad(c1) - luminosidad(c2)) &lt; 10:
+        return &quot;evitar&quot;, &quot;casi no hay contraste entre uno y otro&quot;
+    if c2 in COMBINA.get(c1, []) or c1 in COMBINA.get(c2, []):
+        return &quot;bien&quot;, &quot;&quot;
+    if c1 in NEUTROS or c2 in NEUTROS:
+        return &quot;bien&quot;, &quot;un neutro siempre ayuda&quot;
+    return &quot;regular&quot;, &quot;combinación atrevida; mejor ponle un neutro de por medio&quot;
+
+PUNTOS_NIVEL = {&quot;bien&quot;: 1.0, &quot;regular&quot;: 0.3, &quot;evitar&quot;: -1.0}
+
+def datos_combinaciones(color, tipo=&quot;rojo-verde&quot;):
+    buenos = [x for x in COMBINA[color] if evaluar_par(color, x, tipo)[0] == &quot;bien&quot;]
+    for x in NEUTROS:
+        if x != color and x not in buenos and evaluar_par(color, x, tipo)[0] == &quot;bien&quot;:
+            buenos.append(x)
+    evitar = []
+    for x in NOMBRES_COLORES:
+        if x != color:
+            nivel, motivo = evaluar_par(color, x, tipo)
+            if nivel == &quot;evitar&quot;:
+                evitar.append((x, motivo))
+    return buenos[:6], evitar[:5]
+
+def sugerir_combinaciones(color, numero=None):
+    tipo = perfil_por_numero.get(numero, &quot;rojo-verde&quot;)
+    c = normalizar_color(color)
+    if c is None:
+        return f&quot;No reconozco ese color. Colores que manejo: {&#x27;, &#x27;.join(NOMBRES_COLORES)}.&quot;
+    buenos, evitar = datos_combinaciones(c, tipo)
+    texto = f&quot;Con {c} combinan bien: {&#x27;, &#x27;.join(buenos)}.&quot;
+    if evitar:
+        texto += &quot; Evita juntarlo con: &quot; + &quot;; &quot;.join(f&quot;{x} ({m})&quot; for x, m in evitar) + &quot;.&quot;
+    texto += &quot; Tip: mezcla un tono claro con uno oscuro; ese contraste se nota aunque los colores se confundan.&quot;
+    return texto</code></pre></details>
+<section class="md-section"><h5>DEFINIR EL CATÁLOGO DE PRENDAS Y OCASIONES</h5>
+<p>Cada prenda tiene una categoría (arriba, abajo, calzado...) y un nivel de formalidad. El promedio de formalidad del outfit decide para qué ocasiones sirve.</p></section>
+<details class="code-cell"><summary>Ver código · celda 23</summary><pre><code># Catalogo de prendas, formalidad y ocasiones
+
+# tipo: (categoria, formalidad de 1.0 = muy casual a 3.0 = muy formal)
+PRENDAS = {
+    &quot;playera&quot;: (&quot;arriba&quot;, 1.0), &quot;polo&quot;: (&quot;arriba&quot;, 1.8), &quot;camisa&quot;: (&quot;arriba&quot;, 2.5),
+    &quot;blusa&quot;: (&quot;arriba&quot;, 2.2), &quot;suéter&quot;: (&quot;arriba&quot;, 1.8), &quot;sudadera&quot;: (&quot;arriba&quot;, 1.0),
+    &quot;chamarra&quot;: (&quot;abrigo&quot;, 1.5), &quot;blazer&quot;: (&quot;abrigo&quot;, 3.0),
+    &quot;jeans&quot;: (&quot;abajo&quot;, 1.5), &quot;pantalón&quot;: (&quot;abajo&quot;, 2.0), &quot;pantalón de vestir&quot;: (&quot;abajo&quot;, 3.0),
+    &quot;short&quot;: (&quot;abajo&quot;, 1.0), &quot;falda&quot;: (&quot;abajo&quot;, 2.2),
+    &quot;vestido&quot;: (&quot;completo&quot;, 2.6),
+    &quot;tenis&quot;: (&quot;calzado&quot;, 1.0), &quot;zapatos&quot;: (&quot;calzado&quot;, 3.0), &quot;botas&quot;: (&quot;calzado&quot;, 2.0), &quot;sandalias&quot;: (&quot;calzado&quot;, 1.0),
+}
+
+ALIAS_PRENDAS = {
+    &quot;camiseta&quot;: &quot;playera&quot;, &quot;t-shirt&quot;: &quot;playera&quot;, &quot;tshirt&quot;: &quot;playera&quot;, &quot;remera&quot;: &quot;playera&quot;, &quot;top&quot;: &quot;blusa&quot;,
+    &quot;jersey&quot;: &quot;suéter&quot;, &quot;pullover&quot;: &quot;suéter&quot;, &quot;hoodie&quot;: &quot;sudadera&quot;, &quot;abrigo&quot;: &quot;chamarra&quot;,
+    &quot;chaqueta&quot;: &quot;chamarra&quot;, &quot;saco&quot;: &quot;blazer&quot;, &quot;mezclilla&quot;: &quot;jeans&quot;, &quot;vaqueros&quot;: &quot;jeans&quot;,
+    &quot;pantalones&quot;: &quot;pantalón&quot;, &quot;pants&quot;: &quot;pantalón&quot;, &quot;shorts&quot;: &quot;short&quot;, &quot;bermuda&quot;: &quot;short&quot;,
+    &quot;zapato&quot;: &quot;zapatos&quot;, &quot;sneakers&quot;: &quot;tenis&quot;, &quot;bota&quot;: &quot;botas&quot;, &quot;sandalia&quot;: &quot;sandalias&quot;,
+    &quot;playera polo&quot;: &quot;polo&quot;, &quot;camisa de vestir&quot;: &quot;camisa&quot;,
+}
+
+def normalizar_prenda(texto):
+    if not texto:
+        return &quot;prenda&quot;
+    t = quitar_acentos(str(texto).lower().strip())
+    claves = {quitar_acentos(n): n for n in PRENDAS}
+    claves.update({quitar_acentos(a): p for a, p in ALIAS_PRENDAS.items()})
+    if t in claves:
+        return claves[t]
+    for clave in sorted(claves, key=len, reverse=True):
+        if clave in t:
+            return claves[clave]
+    return &quot;prenda&quot;
+
+def info_prenda(tipo):
+    return PRENDAS.get(tipo, (&quot;otro&quot;, 2.0))
+
+def ocasiones_por_formalidad(f):
+    if f &lt; 1.4:
+        return &quot;uso diario, salir con amigos, paseo, cine&quot;
+    if f &lt; 2.2:
+        return &quot;escuela o universidad, comida con amigos, cita casual, oficina casual&quot;
+    if f &lt; 2.7:
+        return &quot;trabajo u oficina, reuniones, cena o cita en restaurante, evento familiar&quot;
+    return &quot;entrevista de trabajo, boda, graduación, evento formal&quot;
+
+# Que tan formal debe ser el outfit segun la ocasion
+OCASION_OBJETIVO = {
+    &quot;diario&quot;: 1.2, &quot;casual&quot;: 1.2, &quot;amigos&quot;: 1.3, &quot;paseo&quot;: 1.2, &quot;cine&quot;: 1.2,
+    &quot;escuela&quot;: 1.8, &quot;universidad&quot;: 1.8, &quot;clase&quot;: 1.8,
+    &quot;cita&quot;: 2.3, &quot;cena&quot;: 2.4, &quot;fiesta&quot;: 2.2,
+    &quot;trabajo&quot;: 2.5, &quot;oficina&quot;: 2.5, &quot;reunion&quot;: 2.6, &quot;evento&quot;: 2.6,
+    &quot;entrevista&quot;: 3.0, &quot;boda&quot;: 3.0, &quot;graduacion&quot;: 3.0, &quot;formal&quot;: 3.0,
+}
+
+def normalizar_ocasion(texto):
+    if not texto:
+        return None
+    t = quitar_acentos(str(texto).lower())
+    for clave in sorted(OCASION_OBJETIVO, key=len, reverse=True):
+        if clave in t:
+            return clave
+    return None</code></pre></details>
+<section class="md-section"><h5>ANALIZAR LA FOTO CON UN MODELO DE VISIÓN</h5>
+<p><code>llama3.1:8b</code> solo entiende texto, así que para las fotos se usa un modelo con visión corriendo en el mismo Ollama. Se le pide un JSON con prendas, colores y patrón, y después se verifica el color con los píxeles.</p></section>
+<details class="code-cell"><summary>Ver código · celda 25</summary><pre><code># Modelo de vision: identificar prendas y colores en la foto
+
+import json
+import ollama
+
+MODELO_VISION = &quot;gemma3:4b&quot;   # modelo pequeno con vision; cabe junto a llama3.1:8b en la GPU T4
+
+PROMPT_VISION = (
+    &quot;Eres un experto en moda. Observa la foto e identifica las prendas de vestir principales (maximo 4). &quot;
+    &quot;Responde SOLO con un JSON con esta forma exacta: &quot;
+    &#x27;{&quot;prendas&quot;: [{&quot;tipo&quot;: &quot;...&quot;, &quot;color_principal&quot;: &quot;...&quot;, &quot;patron&quot;: &quot;...&quot;}]} &#x27;
+    f&quot;El campo tipo debe ser uno de: {&#x27;, &#x27;.join(PRENDAS)}. &quot;
+    f&quot;El campo color_principal debe ser uno de: {&#x27;, &#x27;.join(NOMBRES_COLORES)}. &quot;
+    &quot;El campo patron debe ser uno de: liso, rayas, cuadros, estampado. &quot;
+    &#x27;Si la foto no tiene ninguna prenda de vestir responde {&quot;prendas&quot;: []}. No escribas nada fuera del JSON.&#x27;
+)
+
+def analizar_prenda(imagen_bytes):
+    respuesta = ollama.chat(
+        model=MODELO_VISION,
+        messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: PROMPT_VISION, &quot;images&quot;: [imagen_bytes]}],
+        format=&quot;json&quot;,
+        options={&quot;temperature&quot;: 0},
+    )
+    try:
+        datos = json.loads(respuesta[&quot;message&quot;][&quot;content&quot;])
+    except json.JSONDecodeError:
+        return []
+
+    crudas = datos.get(&quot;prendas&quot;, []) if isinstance(datos, dict) else []
+    una_sola = len(crudas) == 1
+    pixeles = colores_por_pixeles(imagen_bytes, top=6)
+    umbral = 15 if una_sola else 5
+    colores_pix = [c for c, pct in pixeles if pct &gt;= umbral]
+
+    prendas = []
+    for p in crudas[:4]:
+        tipo = normalizar_prenda(p.get(&quot;tipo&quot;))
+        color = normalizar_color(p.get(&quot;color_principal&quot;))
+        seguro = color in colores_pix if color else False
+        if color is None and una_sola and pixeles:
+            color = pixeles[0][0]   # el modelo no dio color valido: usar el de pixeles, sin certeza
+        if color is None:
+            continue
+        categoria, formalidad = info_prenda(tipo)
+        patron = str(p.get(&quot;patron&quot;, &quot;liso&quot;)).lower()
+        prendas.append({
+            &quot;tipo&quot;: tipo, &quot;categoria&quot;: categoria, &quot;formalidad&quot;: formalidad,
+            &quot;color&quot;: color, &quot;patron&quot;: patron if patron in (&quot;liso&quot;, &quot;rayas&quot;, &quot;cuadros&quot;, &quot;estampado&quot;) else &quot;liso&quot;,
+            &quot;seguro&quot;: seguro,
+        })
+    return prendas</code></pre></details>
+<section class="md-section"><h5>DEFINIR EL GUARDARROPA Y LAS HERRAMIENTAS (FUNCTION CALLING)</h5>
+<p>Aquí se definen tres herramientas reales que Llama puede pedir ejecutar: <code>sugerir_combinaciones</code> (qué combina con un color), <code>armar_outfits</code> (outfits con la ropa guardada y su ocasión) y <code>ver_guardarropa</code>. El código inyecta el número de teléfono para que cada persona vea solo su propia ropa.</p></section>
+<details class="code-cell"><summary>Ver código · celda 27</summary><pre><code># Guardarropa del usuario, armado de outfits y herramientas para Llama
+
+def nombre_prenda(p):
+    extra = &quot;&quot; if p[&quot;patron&quot;] == &quot;liso&quot; else f&quot; ({p[&#x27;patron&#x27;]})&quot;
+    return f&quot;{p[&#x27;tipo&#x27;]} {p[&#x27;color&#x27;]}{extra}&quot;
+
+def agregar_al_guardarropa(numero, prenda):
+    closet = guardarropa_por_numero.setdefault(numero, [])
+    for p in closet:
+        if (p[&quot;tipo&quot;], p[&quot;color&quot;], p[&quot;patron&quot;]) == (prenda[&quot;tipo&quot;], prenda[&quot;color&quot;], prenda[&quot;patron&quot;]):
+            return p   # ya existia; reutilizar
+    closet.append(prenda)
+    if len(closet) &gt; 30:
+        closet.pop(0)
+    return prenda
+
+def ver_guardarropa(numero=None):
+    closet = guardarropa_por_numero.get(numero, [])
+    if not closet:
+        return &quot;Todavía no tienes ropa guardada. Mándame una foto de una prenda para empezar.&quot;
+    lineas = [f&quot;{i}. {nombre_prenda(p)}&quot; for i, p in enumerate(closet, 1)]
+    return &quot;Tu guardarropa:\n&quot; + &quot;\n&quot;.join(lineas)
+
+def generar_outfits(numero, objetivo=None, obligatoria=None, maximo=3):
+    tipo = perfil_por_numero.get(numero, &quot;rojo-verde&quot;)
+    closet = guardarropa_por_numero.get(numero, [])
+    arribas = [p for p in closet if p[&quot;categoria&quot;] == &quot;arriba&quot;]
+    abajos = [p for p in closet if p[&quot;categoria&quot;] == &quot;abajo&quot;]
+    completos = [p for p in closet if p[&quot;categoria&quot;] == &quot;completo&quot;]
+    calzados = [p for p in closet if p[&quot;categoria&quot;] == &quot;calzado&quot;]
+
+    def mejor_calzado(base_colores):
+        mejor, mejor_puntos = None, -9
+        for z in calzados:
+            niveles = [evaluar_par(c, z[&quot;color&quot;], tipo)[0] for c in base_colores]
+            if &quot;evitar&quot; in niveles:
+                continue
+            puntos = sum(PUNTOS_NIVEL[n] for n in niveles)
+            if puntos &gt; mejor_puntos:
+                mejor, mejor_puntos = z, puntos
+        return mejor
+
+    candidatos = []
+    for a in arribas:
+        for b in abajos:
+            nivel, _ = evaluar_par(a[&quot;color&quot;], b[&quot;color&quot;], tipo)
+            if nivel == &quot;evitar&quot;:
+                continue
+            puntos = PUNTOS_NIVEL[nivel]
+            if a[&quot;patron&quot;] != &quot;liso&quot; and b[&quot;patron&quot;] != &quot;liso&quot;:
+                puntos -= 0.5   # dos prendas con estampado compiten entre si
+            candidatos.append(([a, b], puntos))
+    for v in completos:
+        candidatos.append(([v], 1.0))
+
+    outfits = []
+    for piezas, puntos in candidatos:
+        zapato = mejor_calzado([p[&quot;color&quot;] for p in piezas])
+        if zapato:
+            piezas = piezas + [zapato]
+            puntos += 0.3
+        if obligatoria is not None and not any(p is obligatoria for p in piezas):
+            continue
+        formalidad = sum(p[&quot;formalidad&quot;] for p in piezas) / len(piezas)
+        if objetivo is not None:
+            if abs(formalidad - objetivo) &gt; 1.0:
+                continue
+            puntos -= 0.7 * abs(formalidad - objetivo)
+        outfits.append((puntos, formalidad, piezas))
+    outfits.sort(key=lambda x: x[0], reverse=True)
+    return outfits[:maximo]
+
+def texto_outfits(outfits):
+    lineas = []
+    for i, (_, formalidad, piezas) in enumerate(outfits, 1):
+        lineas.append(f&quot;{i}. &quot; + &quot; + &quot;.join(nombre_prenda(p) for p in piezas)
+                      + f&quot;\n   Sirve para: {ocasiones_por_formalidad(formalidad)}.&quot;)
+    return &quot;\n&quot;.join(lineas)
+
+def armar_outfits(ocasion=None, numero=None):
+    closet = guardarropa_por_numero.get(numero, [])
+    if not closet:
+        return &quot;Todavía no tienes ropa guardada. Pídele al usuario que mande fotos de sus prendas.&quot;
+    objetivo = None
+    if ocasion:
+        clave = normalizar_ocasion(ocasion)
+        if clave is None:
+            return &quot;No reconozco esa ocasión. Algunas que manejo: &quot; + &quot;, &quot;.join(sorted(OCASION_OBJETIVO)) + &quot;.&quot;
+        objetivo = OCASION_OBJETIVO[clave]
+    outfits = generar_outfits(numero, objetivo)
+    if not outfits:
+        faltan = [cat for cat in (&quot;arriba&quot;, &quot;abajo&quot;) if not any(p[&quot;categoria&quot;] == cat for p in closet)]
+        if faltan:
+            return &quot;No hay combinaciones posibles todavía; faltan prendas de tipo: &quot; + &quot;, &quot;.join(faltan) + &quot;.&quot;
+        cercanos = generar_outfits(numero, None, maximo=1)
+        if objetivo is not None and cercanos:
+            return (f&quot;No tienes algo ideal para {ocasion} (te faltan prendas más &quot; + (&quot;formales&quot; if objetivo &gt; 2 else &quot;casuales&quot;)
+                    + &quot;). Lo más cercano que tienes:\n&quot; + texto_outfits(cercanos))
+        return &quot;Con la ropa guardada no encontré un outfit seguro; conviene agregar más prendas o neutros.&quot;
+    return &quot;Outfits con la ropa guardada:\n&quot; + texto_outfits(outfits)
+
+# --- Descripcion de las herramientas para Llama (function calling) ---
+
+HERRAMIENTA_COMBINACIONES = {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;sugerir_combinaciones&quot;,
+    &quot;description&quot;: &quot;Dice con que colores combina un color dado y que colores evitar juntos, considerando daltonismo. Usala cuando el usuario pregunte que combina con una prenda o color.&quot;,
+    &quot;parameters&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: {
+            &quot;color&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;Color de la prenda (ej. &#x27;azul marino&#x27;, &#x27;verde oliva&#x27;).&quot;, &quot;enum&quot;: NOMBRES_COLORES}
+        },
+        &quot;required&quot;: [&quot;color&quot;]
+    }
+}
+
+HERRAMIENTA_OUTFITS = {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;armar_outfits&quot;,
+    &quot;description&quot;: &quot;Arma outfits con la ropa que el usuario ya guardo (por fotos) e indica para que ocasiones sirve cada uno. Usala cuando pregunte que ponerse o que outfit usar.&quot;,
+    &quot;parameters&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: {
+            &quot;ocasion&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;Ocasion (ej. &#x27;entrevista&#x27;, &#x27;boda&#x27;, &#x27;escuela&#x27;, &#x27;cita&#x27;, &#x27;trabajo&#x27;, &#x27;casual&#x27;). Omite este parametro si no menciono ninguna.&quot;}
+        },
+        &quot;required&quot;: []
+    }
+}
+
+HERRAMIENTA_GUARDARROPA = {
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;name&quot;: &quot;ver_guardarropa&quot;,
+    &quot;description&quot;: &quot;Lista la ropa que el usuario ya guardo mediante fotos. Usala cuando pregunte que ropa tiene registrada.&quot;,
+    &quot;parameters&quot;: {&quot;type&quot;: &quot;object&quot;, &quot;properties&quot;: {}, &quot;required&quot;: []}
+}
+
+HERRAMIENTAS = [HERRAMIENTA_COMBINACIONES, HERRAMIENTA_OUTFITS, HERRAMIENTA_GUARDARROPA]
+FUNCIONES_DISPONIBLES = {
+    &quot;sugerir_combinaciones&quot;: sugerir_combinaciones,
+    &quot;armar_outfits&quot;: armar_outfits,
+    &quot;ver_guardarropa&quot;: ver_guardarropa,
+}</code></pre></details>
+<section class="md-section"><h5>GENERAR LA RESPUESTA CON HISTORIAL Y FUNCTION CALLING</h5>
+<p>Las <strong>fotos</strong> se responden directamente con código (para que los colores nunca se inventen); los <strong>mensajes de texto</strong> pasan por Llama con historial y herramientas, igual que en el notebook original.</p></section>
+<details class="code-cell"><summary>Ver código · celda 29</summary><pre><code># Definir la funcion de generacion de respuesta con memoria y function calling
+
+SYSTEM_PROMPT = (
+    &quot;Eres un asistente de moda para personas con daltonismo, por WhatsApp. Ayudas a combinar la ropa que ya &quot;
+    &quot;tienen y dices para que ocasiones sirve cada outfit. Responde en espanol, de forma breve (maximo 4-5 lineas) &quot;
+    &quot;y en tono amable y claro. SIEMPRE nombra los colores con palabras; nunca asumas que la persona los distingue &quot;
+    &quot;a simple vista. Usa sugerir_combinaciones cuando pregunten que combina con un color o con una prenda de cierto &quot;
+    &quot;color; usa armar_outfits cuando pregunten que ponerse o pidan outfits (si no mencionan ocasion, llamala sin &quot;
+    &quot;ocasion); usa ver_guardarropa cuando pregunten que ropa tienen registrada. No uses ninguna herramienta para &quot;
+    &quot;confirmaciones o respuestas cortas como &#x27;ok&#x27; o &#x27;gracias&#x27;. Basate unicamente en el resultado real de las &quot;
+    &quot;herramientas; nunca inventes colores, prendas ni reglas. Si el usuario nombra un color que no esta en la lista, &quot;
+    &quot;usa el color mas cercano. Si no hay ropa guardada, pidele que mande una foto de sus prendas. Si preguntan algo &quot;
+    &quot;que no tiene que ver con combinar ropa, responde en una linea que solo ayudas con eso. No des consejos medicos &quot;
+    &quot;ni diagnostiques. Nunca describas tu proceso ni menciones nombres de funciones, parametros o claves.&quot;
+)
+
+def generar_respuesta(numero, texto_usuario):
+    conversation_id = obtener_conversacion(numero)
+    respuesta = client.responses.create(
+        model=&quot;ollama/llama3.1:8b&quot;,
+        input=texto_usuario,
+        conversation=conversation_id,
+        instructions=SYSTEM_PROMPT,
+        tools=HERRAMIENTAS,
+    )
+
+    llamadas_funcion = [item for item in respuesta.output if item.type == &quot;function_call&quot;]
+    if llamadas_funcion:
+        resultados = []
+        for llamada in llamadas_funcion:
+            funcion = FUNCIONES_DISPONIBLES.get(llamada.name)
+            try:
+                argumentos = json.loads(llamada.arguments or &quot;{}&quot;)
+                argumentos[&quot;numero&quot;] = numero   # las funciones necesitan saber de quien es el guardarropa
+                resultado = funcion(**argumentos)
+            except Exception as e:
+                resultado = f&quot;No se pudo ejecutar la consulta ({type(e).__name__}). Pide al usuario que reformule.&quot;
+            resultados.append({
+                &quot;type&quot;: &quot;function_call_output&quot;,
+                &quot;call_id&quot;: llamada.call_id,
+                &quot;output&quot;: resultado,
+            })
+        respuesta = client.responses.create(
+            model=&quot;ollama/llama3.1:8b&quot;,
+            input=resultados,
+            conversation=conversation_id,
+            instructions=SYSTEM_PROMPT,
+            tools=HERRAMIENTAS,
+        )
+
+    return respuesta.output_text</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 30</summary><pre><code># Construir la respuesta a una foto de ropa
+# Esta respuesta se arma con codigo (no con texto libre del modelo) para que los colores nunca se &quot;inventen&quot;.
+
+MENSAJE_AYUDA = (
+    &quot;👗 *Asistente de combinación de ropa*\n&quot;
+    &quot;• Mándame una *foto* de una prenda (o varias) y te digo con qué combina y para qué ocasión sirve.\n&quot;
+    &quot;• Escribe *mi closet* para ver lo que tengo guardado.\n&quot;
+    &quot;• Pregúntame cosas como: _¿qué me pongo para una entrevista?_ o _¿qué combina con verde oliva?_\n&quot;
+    &quot;• Para borrar tu ropa guardada escribe *borrar closet*.\n&quot;
+    &quot;• Tu tipo de daltonismo: escribe *tipo rojo-verde* (protanopia/deuteranopia, el más común) o *tipo azul-amarillo* (tritanopia).&quot;
+)
+
+def construir_respuesta_foto(numero, imagen_bytes):
+    tipo = perfil_por_numero.get(numero, &quot;rojo-verde&quot;)
+    prendas = analizar_prenda(imagen_bytes)
+    if not prendas:
+        return (&quot;No pude identificar ropa en la foto 😕. Intenta con una prenda a la vez, &quot;
+                &quot;con buena luz y sobre un fondo liso.&quot;)
+
+    bloques = []
+    guardadas = []
+    for p in prendas:
+        p = agregar_al_guardarropa(numero, p)
+        guardadas.append(p)
+        buenos, evitar = datos_combinaciones(p[&quot;color&quot;], tipo)
+        lineas = [f&quot;👕 *{p[&#x27;tipo&#x27;].capitalize()}* color *{p[&#x27;color&#x27;]}*&quot; + (&quot;&quot; if p[&quot;patron&quot;] == &quot;liso&quot; else f&quot; ({p[&#x27;patron&#x27;]})&quot;)]
+        if not p[&quot;seguro&quot;]:
+            lineas.append(&quot;⚠️ No estoy 100% seguro del color. Para más precisión, toma la foto con luz natural y fondo liso.&quot;)
+        lineas.append(&quot;✅ Combina con: &quot; + &quot;, &quot;.join(buenos) + &quot;.&quot;)
+        if evitar:
+            lineas.append(&quot;🚫 Evita juntarla con: &quot; + &quot;, &quot;.join(x for x, _ in evitar) + &quot;.&quot;)
+        if p[&quot;patron&quot;] != &quot;liso&quot;:
+            lineas.append(&quot;💡 Como tiene dibujo, combínala con prendas lisas.&quot;)
+        lineas.append(f&quot;🎉 Ocasiones: {ocasiones_por_formalidad(p[&#x27;formalidad&#x27;])}.&quot;)
+        bloques.append(&quot;\n&quot;.join(lineas))
+
+    texto = &quot;\n\n&quot;.join(bloques)
+
+    closet = guardarropa_por_numero.get(numero, [])
+    if len(closet) &gt; 1:
+        # Si hay varias prendas en la foto, no se exige que el outfit incluya una en especifico
+        obligatoria = guardadas[0] if len(guardadas) == 1 else None
+        outfits = generar_outfits(numero, obligatoria=obligatoria)
+        if outfits:
+            texto += &quot;\n\n🧺 *Con lo que ya tienes guardado:*\n&quot; + texto_outfits(outfits)
+    texto += &quot;\n\nEscribe *ayuda* para ver todo lo que puedo hacer.&quot;
+    return texto</code></pre></details>
+<section class="md-section" id="seccion-5"><h3>DESPLIEGUE DEL SERVIDOR</h3></section>
+<section class="md-section" id="seccion-6"><h4>DEFINIR LOS ENDPOINTS DEL WEBHOOK</h4>
+<p>Se definen los dos endpoints que WhatsApp necesita: uno para la verificación inicial del webhook, y otro para recibir cada mensaje entrante. La recepción delega el trabajo pesado a <code>BackgroundTasks</code>, para responderle a Meta de inmediato sin esperar a que Llama genere la respuesta — evitando así que Meta reintente la entrega y se dupliquen las respuestas.</p></section>
+<details class="code-cell"><summary>Ver código · celda 33</summary><pre><code># Definir endpoint de verificacion de credenciales
+
+@app.get(&quot;/webhook&quot;)
+async def verificar_webhook(request: Request):
+    params = request.query_params
+    if params.get(&quot;hub.verify_token&quot;) == VERIFY_TOKEN:
+        return int(params.get(&quot;hub.challenge&quot;))
+    return {&quot;error&quot;: &quot;token invalido&quot;}</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 34</summary><pre><code># Definir endpoint de recepcion de mensajes (texto y fotos)
+
+@app.post(&quot;/webhook&quot;)
+async def recibir_mensaje(request: Request, background_tasks: BackgroundTasks):
+    body = await request.json()
+    mensajes_recibidos.append(body)
+    try:
+        mensaje = body[&quot;entry&quot;][0][&quot;changes&quot;][0][&quot;value&quot;][&quot;messages&quot;][0]
+        wamid = mensaje[&quot;id&quot;]
+        if wamid in ids_procesados:
+            return {&quot;status&quot;: &quot;ok&quot;}  # Meta reenvio el mismo mensaje; ya se proceso, se ignora
+        ids_procesados.add(wamid)
+        numero = normalizar_numero_mx(mensaje[&quot;from&quot;])
+        tipo_mensaje = mensaje.get(&quot;type&quot;)
+        if tipo_mensaje == &quot;text&quot;:
+            background_tasks.add_task(procesar_y_responder, numero, mensaje[&quot;text&quot;][&quot;body&quot;], None)
+        elif tipo_mensaje == &quot;image&quot;:
+            background_tasks.add_task(procesar_y_responder, numero, None, mensaje[&quot;image&quot;][&quot;id&quot;])
+        else:
+            background_tasks.add_task(procesar_y_responder, numero, &quot;&quot;, None)   # audio, stickers, etc.
+    except (KeyError, IndexError):
+        pass
+    return {&quot;status&quot;: &quot;ok&quot;}</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 35</summary><pre><code># Definir funcion de envio de respuesta
+
+respuestas_enviadas = []
+
+def enviar_respuesta(numero, texto):
+    url = f&quot;https://graph.facebook.com/v25.0/{PHONE_ID}/messages&quot;
+    headers = {&quot;Authorization&quot;: f&quot;Bearer {WHATSAPP_TOKEN}&quot;, &quot;Content-Type&quot;: &quot;application/json&quot;}
+    payload = {
+        &quot;messaging_product&quot;: &quot;whatsapp&quot;,
+        &quot;to&quot;: numero,
+        &quot;type&quot;: &quot;text&quot;,
+        &quot;text&quot;: {&quot;body&quot;: texto}
+    }
+
+    r = requests.post(url, headers=headers, json=payload)
+    respuestas_enviadas.append({&quot;numero&quot;: numero, &quot;status&quot;: r.status_code, &quot;texto&quot;: r.text})</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 36</summary><pre><code># Definir funcion para descargar la imagen que mando el usuario por WhatsApp
+
+def descargar_imagen_whatsapp(media_id):
+    headers = {&quot;Authorization&quot;: f&quot;Bearer {WHATSAPP_TOKEN}&quot;}
+    r = requests.get(f&quot;https://graph.facebook.com/v25.0/{media_id}&quot;, headers=headers, timeout=30)
+    r.raise_for_status()
+    url_archivo = r.json()[&quot;url&quot;]
+    r2 = requests.get(url_archivo, headers=headers, timeout=60)
+    r2.raise_for_status()
+    return r2.content</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 37</summary><pre><code># Un lock por numero de telefono, para serializar mensajes del mismo usuario
+
+import threading
+
+locks_por_numero = {}  # { numero: threading.Lock() }
+
+def obtener_lock(numero):
+    if numero not in locks_por_numero:
+        locks_por_numero[numero] = threading.Lock()
+    return locks_por_numero[numero]</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 38</summary><pre><code># Definir funcion de procesamiento: comandos fijos, fotos de ropa, o respuesta de Llama
+
+import re
+import requests
+from llama_stack_client import APITimeoutError, APIConnectionError, APIStatusError
+
+FRASES_SALUDO = [&quot;hola&quot;, &quot;buenas&quot;, &quot;buenos dias&quot;, &quot;buenas tardes&quot;, &quot;buenas noches&quot;, &quot;que tal&quot;, &quot;buen dia&quot;]
+FRASES_AYUDA = [&quot;ayuda&quot;, &quot;help&quot;, &quot;menu&quot;, &quot;como funciona&quot;, &quot;que puedes hacer&quot;]
+FRASES_VER_CLOSET = [&quot;mi closet&quot;, &quot;mi guardarropa&quot;, &quot;ver closet&quot;, &quot;que ropa tengo&quot;]
+FRASES_BORRAR_CLOSET = [&quot;borrar closet&quot;, &quot;borrar guardarropa&quot;, &quot;vaciar closet&quot;, &quot;borrar mi ropa&quot;]
+
+def es_solo_saludo(texto_norm):
+    return texto_norm.strip(&quot; ,.!¡¿?&quot;) in FRASES_SALUDO
+
+def detectar_tipo_daltonismo(texto_norm):
+    if &quot;tritan&quot; in texto_norm or re.search(r&quot;tipo:?\s*azul[- ]amarillo&quot;, texto_norm):
+        return &quot;azul-amarillo&quot;
+    if &quot;protan&quot; in texto_norm or &quot;deutan&quot; in texto_norm or re.search(r&quot;tipo:?\s*rojo[- ]verde&quot;, texto_norm):
+        return &quot;rojo-verde&quot;
+    return None
+
+def enviar_aviso_de_error(numero):
+    try:
+        enviar_respuesta(numero, &quot;Estamos teniendo un problema tecnico. Intenta de nuevo en un momento.&quot;)
+    except Exception:
+        pass  # si ni el aviso de error se pudo mandar, no hay mas que intentar aqui
+
+errores_procesamiento = []
+
+def procesar_y_responder(numero, texto=None, media_id=None):
+    with obtener_lock(numero):
+        try:
+            if media_id:
+                enviar_respuesta(numero, &quot;Estoy analizando tu foto, dame unos segundos 🔍&quot;)
+                imagen = descargar_imagen_whatsapp(media_id)
+                enviar_respuesta(numero, construir_respuesta_foto(numero, imagen))
+                return
+
+            texto = texto or &quot;&quot;
+            texto_norm = quitar_acentos(texto.lower())
+            tipo_nuevo = detectar_tipo_daltonismo(texto_norm)
+
+            if not texto.strip():
+                enviar_respuesta(numero, &quot;Por ahora solo entiendo texto y fotos de ropa 📸. Escribe *ayuda* para ver qué puedo hacer.&quot;)
+            elif any(f in texto_norm for f in FRASES_BORRAR_CLOSET):
+                guardarropa_por_numero.pop(numero, None)
+                enviar_respuesta(numero, &quot;Listo, borré tu ropa guardada. Puedes empezar de nuevo con otra foto.&quot;)
+            elif any(f in texto_norm for f in FRASES_VER_CLOSET):
+                enviar_respuesta(numero, ver_guardarropa(numero))
+            elif tipo_nuevo:
+                perfil_por_numero[numero] = tipo_nuevo
+                enviar_respuesta(numero, f&quot;Anotado: usaré las reglas para daltonismo *{tipo_nuevo}* en tus combinaciones.&quot;)
+            elif any(f in texto_norm for f in FRASES_AYUDA):
+                enviar_respuesta(numero, MENSAJE_AYUDA)
+            elif es_solo_saludo(texto_norm):
+                enviar_respuesta(numero, &quot;¡Hola! Soy tu asistente para combinar ropa 👗. Mándame una foto de una prenda y te digo con qué combina. Escribe *ayuda* para más opciones.&quot;)
+            else:
+                respuesta = generar_respuesta(numero, texto)
+                enviar_respuesta(numero, respuesta)
+
+        except APITimeoutError as e:
+            errores_procesamiento.append({
+                &quot;numero&quot;: numero, &quot;texto&quot;: texto, &quot;causa&quot;: &quot;llama_timeout&quot;,
+                &quot;detalle&quot;: &quot;Llama Stack conecto pero la generacion tardo demasiado.&quot;,
+                &quot;error&quot;: repr(e),
+            })
+            enviar_aviso_de_error(numero)
+
+        except APIConnectionError as e:
+            llama_stack_vivo = proceso_llama_stack.poll() is None
+            ollama_vivo = proceso_ollama.poll() is None
+            if not llama_stack_vivo:
+                causa, detalle = &quot;llama_stack_caido&quot;, f&quot;El proceso de Llama Stack ya no esta corriendo (Ollama vivo: {ollama_vivo}).&quot;
+            elif not ollama_vivo:
+                causa, detalle = &quot;ollama_caido&quot;, &quot;El proceso de Ollama ya no esta corriendo.&quot;
+            else:
+                causa, detalle = &quot;conexion_fallida&quot;, &quot;No se pudo conectar a Llama Stack por una razon no identificada.&quot;
+            errores_procesamiento.append({
+                &quot;numero&quot;: numero, &quot;texto&quot;: texto, &quot;causa&quot;: causa,
+                &quot;detalle&quot;: detalle, &quot;error&quot;: repr(e),
+            })
+            enviar_aviso_de_error(numero)
+
+        except APIStatusError as e:
+            errores_procesamiento.append({
+                &quot;numero&quot;: numero, &quot;texto&quot;: texto, &quot;causa&quot;: &quot;llama_status_error&quot;,
+                &quot;detalle&quot;: &quot;Llama Stack respondio con un error.&quot;,
+                &quot;error&quot;: repr(e),
+            })
+            enviar_aviso_de_error(numero)
+
+        except requests.RequestException as e:
+            errores_procesamiento.append({
+                &quot;numero&quot;: numero, &quot;texto&quot;: texto, &quot;causa&quot;: &quot;descarga_imagen_fallida&quot;,
+                &quot;detalle&quot;: &quot;No se pudo descargar la foto desde WhatsApp (revisa el token).&quot;,
+                &quot;error&quot;: repr(e),
+            })
+            enviar_aviso_de_error(numero)
+
+        except Exception as e:
+            errores_procesamiento.append({
+                &quot;numero&quot;: numero, &quot;texto&quot;: texto, &quot;causa&quot;: &quot;error_no_identificado&quot;,
+                &quot;detalle&quot;: &quot;Error no contemplado en el manejo especifico de excepciones (puede ser el modelo de vision).&quot;,
+                &quot;error&quot;: repr(e),
+            })
+            enviar_aviso_de_error(numero)</code></pre></details>
+<section class="md-section" id="seccion-7"><h4>EXPONER EL SERVIDOR CON NGROK</h4>
+<p>Se abre un túnel público con ngrok y se levanta el servidor en un hilo aparte, para que Meta pueda entregarle los mensajes reales al webhook. La URL impresa (+ <code>/webhook</code>) es la que se configura como <em>Callback URL</em> en Meta for Developers (WhatsApp &gt; Configuración de la API &gt; Configurar webhooks).</p></section>
+<details class="code-cell"><summary>Ver código · celda 40</summary><pre><code># Instalar e iniciar tunel publico con ngrok
+
+!pip install pyngrok --quiet
+
+from pyngrok import ngrok
+import uvicorn
+import threading
+
+ngrok.set_auth_token(userdata.get(&#x27;NGROK_AUTHTOKEN&#x27;))
+tunel_publico = ngrok.connect(8000)
+print(&quot;URL a configurar como Callback URL en el dashboard de Meta:&quot;)
+print(tunel_publico.public_url + &quot;/webhook&quot;)
+
+def correr_servidor():
+    uvicorn.run(app, host=&quot;0.0.0.0&quot;, port=8000)
+
+hilo = threading.Thread(target=correr_servidor, daemon=True)
+hilo.start()</code></pre></details>
+<section class="md-section" id="seccion-8"><h4>PROBAR EL FLUJO COMPLETO</h4>
+<p>Primero puedes probar el análisis de ropa <strong>sin WhatsApp</strong> subiendo una foto desde tu equipo. Después prueba los escenarios por WhatsApp. Para mejores resultados: <strong>una prenda por foto, buena luz y fondo liso.</strong></p></section>
+<details class="code-cell"><summary>Ver código · celda 42</summary><pre><code># Probar el analisis de ropa SIN WhatsApp: sube una foto desde tu computadora o celular
+
+from google.colab import files
+
+subida = files.upload()
+nombre_archivo = list(subida.keys())[0]
+print(construir_respuesta_foto(&quot;prueba_local&quot;, subida[nombre_archivo]))</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 43</summary><pre><code># Escenario 1: Mandar UNA foto de una prenda por WhatsApp
+
+# Mensaje 1:
+# Hola
+
+# Mensaje 2:
+# [Foto de una camisa azul marino, con buena luz y fondo liso]
+
+# Resultado esperado: el bot nombra el color con palabras, dice con que combina,
+# que colores evitar y para que ocasiones sirve la camisa.</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 44</summary><pre><code># Escenario 2: Armar el guardarropa con varias fotos y pedir un outfit
+
+# Mensaje 1:
+# [Foto de una camisa blanca]
+
+# Mensaje 2:
+# [Foto de unos jeans]
+
+# Mensaje 3:
+# [Foto de unos tenis]
+
+# Mensaje 4:
+# ¿Qué me pongo para una entrevista?
+
+# Mensaje 5:
+# Mi closet</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 45</summary><pre><code># Escenario 3: Preguntas de texto sobre colores y tipo de daltonismo
+
+# Mensaje 1:
+# ¿Qué combina con una playera verde oliva?
+
+# Mensaje 2:
+# Tipo azul-amarillo
+
+# Mensaje 3:
+# ¿Y con una playera azul claro?</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 46</summary><pre><code># Escenario 4: Temas fuera de alcance y limpieza
+
+# Mensaje 1:
+# ¿Me das una receta de pozole?
+
+# Mensaje 2:
+# Borrar closet
+
+# Mensaje 3:
+# [Foto de un paisaje, sin ropa]</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 47</summary><pre><code># Visualizar resultados
+
+print(f&#x27;Conversaciones: {conversaciones_por_numero}\n&#x27;)
+print(f&#x27;Mensajes recibidos: {mensajes_recibidos}\n&#x27;)
+print(f&#x27;Respuestas enviadas: {respuestas_enviadas}\n&#x27;)
+print(f&#x27;Errores procesados: {errores_procesamiento}\n&#x27;)
+print(f&#x27;Guardarropas: {guardarropa_por_numero}\n&#x27;)
+print(f&#x27;Perfiles de daltonismo: {perfil_por_numero}\n&#x27;)</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 48</summary><pre><code># Verificar almacenamiento en Llama Stack
+
+numero_a_revisar = &#x27;[NÚMERO DE PRUEBA]&#x27;
+
+if numero_a_revisar not in conversaciones_por_numero:
+    print(&quot;No hay mensajes almacenados en estos momentos.&quot;)
+else:
+    conv_id = conversaciones_por_numero[numero_a_revisar]
+    items = client.conversations.items.list(conversation_id=conv_id)
+
+    for item in items.data:
+        if item.type == &quot;message&quot;:
+            print(item.role, &quot;-&gt;&quot;, item.content)
+        elif item.type == &quot;function_call&quot;:
+            print(&quot;function_call -&gt;&quot;, item.name, item.arguments)
+        elif item.type == &quot;function_call_output&quot;:
+            print(&quot;function_call_output -&gt;&quot;, item.output)
+        else:
+            print(item.type, &quot;-&gt;&quot;, item)</code></pre></details>
+<section class="md-section" id="seccion-9"><h4>DIAGNÓSTICO Y REINICIO</h4>
+<p>Si el bot responde con datos que no corresponden al taller (fechas, textos u otro negocio), antes de reiniciar todo el entorno revisa primero si simplemente falta volver a correr alguna celda de arriba.</p></section>
+<details class="code-cell"><summary>Ver código · celda 50</summary><pre><code># Reiniciar el almacenamiento en Llama Stack
+
+proceso_llama_stack.terminate()
+import time; time.sleep(3)
+
+!rm -rf ~/.llama/distributions/starter
+
+proceso_llama_stack = subprocess.Popen(
+    [&quot;llama&quot;, &quot;stack&quot;, &quot;run&quot;, mi_config_path, &quot;--port&quot;, &quot;8321&quot;],
+    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+)
+time.sleep(20)  # tarda mas en levantar que Ollama
+
+print(&quot;Proceso vivo:&quot;, proceso_llama_stack.poll() is None)
+if proceso_llama_stack.poll() is not None:
+    print(&quot;--- Salida del proceso ---&quot;)
+    print(proceso_llama_stack.stdout.read())
+else:
+    from llama_stack_client import LlamaStackClient
+    client = LlamaStackClient(base_url=&quot;http://localhost:8321&quot;, timeout=300)
+    print(&quot;Llama Stack listo.&quot;)</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 51</summary><pre><code># Limpiar los registros en memoria, para una prueba nueva sin ruido de mensajes anteriores
+
+mensajes_recibidos = []
+respuestas_enviadas = []
+errores_procesamiento = []
+conversaciones_por_numero = {}
+guardarropa_por_numero = {}
+perfil_por_numero = {}</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 52</summary><pre><code># Finalizar proceso de tunelizacion
+
+ngrok.kill()
+print(&#x27;Proceso de ngrok cerrado.&#x27;)</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 53</summary><pre><code># &quot;Configuración de la API&quot; de Meta, normalmente arriba del Phone Number ID
+
+WABA_ID = &quot;[WABA_ID]&quot;</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 54</summary><pre><code># 1. Ver qué apps están suscritas a este WABA
+
+r = requests.get(
+    f&quot;https://graph.facebook.com/v21.0/{WABA_ID}/subscribed_apps&quot;,
+    headers={&quot;Authorization&quot;: f&quot;Bearer {WHATSAPP_TOKEN}&quot;}
+)
+print(&quot;Suscripciones actuales:&quot;, r.json())</code></pre></details>
+<details class="code-cell"><summary>Ver código · celda 55</summary><pre><code># 2. Suscribir esta app al WABA
+
+r2 = requests.post(
+    f&quot;https://graph.facebook.com/v21.0/{WABA_ID}/subscribed_apps&quot;,
+    headers={&quot;Authorization&quot;: f&quot;Bearer {WHATSAPP_TOKEN}&quot;}
+)
+print(&quot;Resultado de suscripción:&quot;, r2.json())</code></pre></details></article></main><footer>Proyecto educativo · Notebook preparado para consulta en línea</footer></body></html>

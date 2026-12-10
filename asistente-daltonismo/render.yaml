@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: asistente-whatsapp-daltonismo
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: .
